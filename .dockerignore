@@ -3,6 +3,7 @@
 !Dockerfile
 !.dockerignore
 !requirements.txt
+!constraints.txt
 !alembic.ini
 !alembic/
 !alembic/**

@@ -6,8 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements.txt -c constraints.txt
 
 COPY alembic.ini ./
 COPY alembic ./alembic

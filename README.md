@@ -100,7 +100,7 @@ The full integration runner uses disposable PostgreSQL, not SQLite or your devel
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt -c constraints.txt
 docker pull postgres:17
 .venv/bin/python -B scripts/test_with_postgres.py
 ```
@@ -163,4 +163,4 @@ The application image runs as a non-root user. Compose makes its root filesystem
 
 This is a backend portfolio project, not a hosted service. It has no frontend, project sharing, refresh tokens, per-device logout, password reset or email verification. Writes do not use optimistic locking or creation idempotency keys.
 
-Before exposing it publicly, add HTTPS, a shared rate-limit store (e.g. Redis) and trusted proxy headers, secret provisioning, backups and a dependency vulnerability review. The base image tag and transitive Python dependencies are not fully locked.
+Before exposing it publicly, add HTTPS, a shared rate-limit store (e.g. Redis) and trusted proxy headers, secret provisioning, backups and a dependency vulnerability review. Python dependencies, including transitive ones, are pinned in `constraints.txt`; the base image tag is not pinned by digest.
