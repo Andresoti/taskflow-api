@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .env
+# Local editor settings and agent working notes
+.vscode/
+.ruff_cache/
+tasks/
