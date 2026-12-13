@@ -12,7 +12,7 @@ The migration container normally appears as `Exited (0)`; it is not a failed ser
 
 The image runs as UID/GID `10001:10001`. API/migration containers use a read-only root filesystem, writable temporary `/tmp`, no Linux capabilities and `no-new-privileges`. The database uses its official image's existing user/storage behavior, not the application restrictions.
 
-The API healthcheck requests `/openapi.json`. It checks HTTP availability after application startup, not continued database connectivity or every business operation. Database readiness and migration completion are separate startup gates; they are not automatic recovery policies. No restart loop or hot reload is enabled.
+The API healthcheck requests `/health`, which runs `SELECT 1` against PostgreSQL. It checks HTTP availability and database connectivity, not every business operation. Database readiness and migration completion are separate startup gates; they are not automatic recovery policies. No restart loop or hot reload is enabled.
 
 ## First local startup
 

@@ -42,4 +42,6 @@ class TaskRead(BaseModel):
     description: str | None
     status: TaskStatus
     project_id: int
+    github_issue_id: int | None
     created_at: datetime
+    updated_at: datetime

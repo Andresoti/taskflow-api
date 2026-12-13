@@ -46,6 +46,8 @@ def smoke_crud(client: httpx.Client, headers: dict[str, str], database_url: str)
     updated = checked(client.patch(project_path, json={"name": "Updated HTTP project", "description": None}, headers=headers), 200).json()
     if updated["name"] != "Updated HTTP project" or updated["description"] is not None:
         raise AssertionError("HTTP project PATCH did not apply the requested changes")
+    if not updated["updated_at"] > project["updated_at"] or updated["created_at"] != project["created_at"]:
+        raise AssertionError("HTTP project PATCH did not advance updated_at only")
 
     task_path = project_path + "/tasks"
     task = checked(client.post(task_path, json={"title": "HTTP task", "description": "Original"}, headers=headers), 201).json()

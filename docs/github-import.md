@@ -62,6 +62,10 @@ Each response accepts at most 2 MiB of decoded JSON bytes. Streaming applies tha
 
 GitHub's unauthenticated quota is shared by the originating IP. Each successful import uses two GET requests: repository metadata and one issues page. The client makes no automatic retries. See [GitHub's rate-limit documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
+TaskFlow limits imports before contacting GitHub: `GITHUB_IMPORTS_PER_USER_PER_HOUR` (default 10) per user and `GITHUB_IMPORTS_PER_HOUR` (default 25, i.e. 50 GitHub requests) across all users. Exceeding either returns 429 with `Retry-After`. Requests rejected by validation do not count. The ownership-check transaction is committed before GitHub is called, so no database connection waits on the network; if the project is deleted in the meantime, the import returns 404.
+
+Imported tasks expose `github_issue_id` in every task response; tasks created by hand have `null`.
+
 ## Migration and verification
 
 The additive migration is `4b6d2c8a190f`, after `e256c74560c6`. It adds the nullable source column and unique constraint without recreating the tasks table. Existing task data survives upgrade. Downgrade preserves task rows but removes source IDs and duplicate-tracking metadata; a later upgrade cannot recover those IDs. Do not downgrade a database as a routine retry or cleanup step.
@@ -84,7 +88,7 @@ To opt into a real anonymous GitHub import through Uvicorn and verify persisted 
 
 This reads `encode/httpx` and stores the result only in the disposable test database. It requires network access, available anonymous quota and a public page with importable open issues. Unlike deterministic tests, it can fail when those external conditions change. Neither the live probe nor the normal suite writes to GitHub or uses development data.
 
-The [Compose verification](containerization.md) checks the image and startup migrations against a separate database. The [README](../README.md) describes normal setup. LLM integration, a frontend, private repositories, scheduled sync, production abuse controls and deployment are separate work.
+The [Compose verification](containerization.md) checks the image and startup migrations against a separate database. The [README](../README.md) describes normal setup. LLM integration, a frontend, private repositories, scheduled sync, shared (multi-process) rate limiting and deployment are separate work.
 
 ## Upstream contract
 

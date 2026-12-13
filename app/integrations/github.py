@@ -57,7 +57,7 @@ class GitHubIssuesClient:
             },
         )
 
-    def __enter__(self) -> "GitHubIssuesClient":
+    def __enter__(self) -> GitHubIssuesClient:
         return self
 
     def __exit__(self, *_args: object) -> None:

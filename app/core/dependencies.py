@@ -45,6 +45,8 @@ def get_current_user(
     if user_id > 2**31 - 1:
         raise failure
     user = db.get(User, user_id)
-    if user is None:
+    # bool is an int subclass in Python; accept only a real integer version.
+    version = claims["ver"]
+    if user is None or type(version) is not int or version != user.token_version:
         raise failure
     return user

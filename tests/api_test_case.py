@@ -50,7 +50,7 @@ class PostgreSQLApiTestCase(unittest.IsolatedAsyncioTestCase):
         )
         self.addCleanup(self.db.close)
 
-        def override_database() -> Generator[Session, None, None]:
+        def override_database() -> Generator[Session]:
             yield self.db
 
         app.dependency_overrides[self.get_db] = override_database

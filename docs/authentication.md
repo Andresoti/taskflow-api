@@ -41,11 +41,17 @@ Return 200 with `access_token` and `token_type: bearer`, plus `Cache-Control: no
 
 Wrong passwords and unknown accounts return the same 401 body and `WWW-Authenticate: Bearer`. Both normal failed-login paths verify a password hash; this reduces an obvious account-existence timing difference, not all possible timing differences. Passwords longer than 128 characters are rejected before hashing with the same generic 401 response. Invalid email syntax also returns generic 401. Missing required form fields return 422.
 
+Login attempts are limited per client address (`LOGIN_ATTEMPTS_PER_MINUTE`, default 10). Further attempts in the same one-minute window return 429 with `Retry-After`.
+
+### POST /auth/logout
+
+Requires a valid Bearer token and returns 204. It increments the user's `token_version`, so every access token issued before the call, on any device, is rejected with 401 from then on. Log in again to get a new token.
+
 ### GET /users/me
 
 Send the access token in the `Authorization` header using the Bearer scheme. The response uses the same public user schema as registration.
 
-The dependency validates the HS256 signature, required `sub`/`iat`/`exp` claims and expiration, checks that the subject is a positive PostgreSQL INTEGER id, and loads that user from the database. A valid signature alone is insufficient: missing/deleted users also receive 401. Invalid tokens receive a generic 401 with a Bearer challenge, not internal decoding errors.
+The dependency validates the HS256 signature, required `sub`/`ver`/`iat`/`exp` claims and expiration, checks that the subject is a positive PostgreSQL INTEGER id, loads that user from the database and requires `ver` to match the user's current `token_version`. A valid signature alone is insufficient: missing/deleted users also receive 401. Invalid tokens receive a generic 401 with a Bearer challenge, not internal decoding errors.
 
 No public user id parameter selects another user's profile. Project/task authorization is documented in [Project and task CRUD](crud.md).
 
@@ -67,6 +73,6 @@ Running plain `unittest discover` without `TASKFLOW_TEST_DATABASE_URL` intention
 
 ## Boundaries
 
-JWT secrets belong in private runtime configuration, not source control. The access token expires after 15 minutes by default; there are no refresh tokens or per-token revocation.
+JWT secrets belong in private runtime configuration, not source control. The access token expires after 15 minutes by default; there are no refresh tokens. Logout revokes all of a user's tokens at once, not a single device.
 
-Email verification, rate limiting, HTTPS deployment, dependency vulnerability auditing and production abuse protection are not implemented. Password verification is not a guarantee of constant-time authentication.
+Email verification, HTTPS deployment, dependency vulnerability auditing and production abuse protection are not implemented. Password verification is not a guarantee of constant-time authentication.

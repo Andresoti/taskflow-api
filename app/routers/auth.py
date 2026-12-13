@@ -7,12 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth_config import AuthSettings
-from app.core.dependencies import get_auth_settings
+from app.core.dependencies import get_auth_settings, get_current_user
+from app.core.rate_limit import limit_login
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models import User
@@ -46,7 +47,7 @@ def register_user(payload: UserCreate, db: Annotated[Session, Depends(get_db)]) 
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(limit_login)])
 def login(
     response: Response,
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
@@ -77,6 +78,19 @@ def login(
         access_token=create_access_token(
             str(user.id),
             secret_key=auth_settings.jwt_secret_key.get_secret_value(),
+            token_version=user.token_version,
             expires_delta=timedelta(minutes=auth_settings.access_token_expire_minutes),
         )
     )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def logout(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    """Revoke every access token issued to this user so far (all devices)."""
+    # Increment in SQL so concurrent logouts cannot overwrite each other.
+    db.execute(update(User).where(User.id == current_user.id).values(token_version=User.token_version + 1))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

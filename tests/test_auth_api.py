@@ -1,6 +1,6 @@
 """HTTP integration tests; require an explicitly supplied disposable PostgreSQL URL."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import os
 import secrets
 import unittest
@@ -142,8 +142,8 @@ class AuthenticationApiTests(PostgreSQLApiTestCase):
                 self.assertEqual(response.headers["www-authenticate"], "Bearer")
 
     async def test_profile_rejects_malformed_expired_tampered_and_unsigned_tokens(self) -> None:
-        now = datetime.now(timezone.utc)
-        claims = {"sub": "1", "iat": now, "exp": now + timedelta(minutes=1)}
+        now = datetime.now(UTC)
+        claims = {"sub": "1", "ver": 0, "iat": now, "exp": now + timedelta(minutes=1)}
         expired = {**claims, "iat": now - timedelta(minutes=2), "exp": now - timedelta(minutes=1)}
         tokens = [
             "not-a-token",
@@ -158,11 +158,11 @@ class AuthenticationApiTests(PostgreSQLApiTestCase):
                 self.assertEqual(response.headers["www-authenticate"], "Bearer")
 
     async def test_profile_rejects_invalid_or_nonexistent_subject(self) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for subject in ("", "0", "-1", "abc", "1.5", "01", str(2**31), str(2**31 - 1)):
             with self.subTest(subject=subject):
                 token = jwt.encode(
-                    {"sub": subject, "iat": now, "exp": now + timedelta(minutes=1)},
+                    {"sub": subject, "ver": 0, "iat": now, "exp": now + timedelta(minutes=1)},
                     os.environ["JWT_SECRET_KEY"],
                     algorithm="HS256",
                 )

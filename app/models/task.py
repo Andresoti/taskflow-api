@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from app.models.project import Project
 
 
-class TaskStatus(str, enum.Enum):
+class TaskStatus(enum.StrEnum):
     pending = "pending"
     in_progress = "in_progress"
     done = "done"
@@ -33,6 +33,9 @@ class Task(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     project: Mapped["Project"] = relationship(back_populates="tasks")
