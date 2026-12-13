@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.auth_config import AuthSettings
-from app.routers import auth, projects, tasks, users
+from app.routers import auth, github_imports, projects, tasks, users
 
 
 @asynccontextmanager
@@ -34,3 +34,4 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
+app.include_router(github_imports.router)

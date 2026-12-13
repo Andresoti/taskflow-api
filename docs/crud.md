@@ -19,7 +19,7 @@ All operations require a Bearer JWT and an existing authenticated user.
 | PATCH | /projects/{project_id}/tasks/{task_id} | 200, updated task |
 | DELETE | /projects/{project_id}/tasks/{task_id} | 204, no body |
 
-There are no unscoped `/tasks/{id}` routes. Use the nested project path for every task operation.
+There are no unscoped `/tasks/{id}` routes. Use the nested project path for every task operation. The separate [GitHub import endpoint](github-import.md) can create tasks from public issues; it does not change normal task input/output schemas.
 
 ## Ownership and errors
 

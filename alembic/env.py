@@ -1,10 +1,10 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine
+from sqlalchemy import Connection, create_engine
 
 import app.models  # noqa: F401  (registers all models on Base.metadata)
-from app.core.config import settings
+
 from app.db.base import Base
 
 config = context.config
@@ -17,6 +17,8 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     """Generate SQL without connecting to the database."""
+    from app.core.config import settings
+
     context.configure(
         url=settings.database_url,
         target_metadata=target_metadata,
@@ -27,13 +29,27 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def apply_migrations(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 def run_migrations_online() -> None:
-    """Connect to the database and apply migrations."""
+    """Use the caller's verified connection, or normal settings for CLI commands."""
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        apply_migrations(connection)
+        return
+
+    from app.core.config import settings
+
     connectable = create_engine(settings.database_url)
-    with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+    try:
+        with connectable.connect() as connection:
+            apply_migrations(connection)
+    finally:
+        connectable.dispose()
 
 
 if context.is_offline_mode():

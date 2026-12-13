@@ -2,9 +2,12 @@
 
 from collections.abc import Generator
 import os
+from pathlib import Path
 import secrets
 import unittest
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 import httpx
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -25,7 +28,9 @@ class PostgreSQLApiTestCase(unittest.IsolatedAsyncioTestCase):
         with cls.engine.connect() as connection:
             if connection.scalar(text("SELECT current_database()")) != "taskflow_auth_test":
                 raise RuntimeError("Refusing to use a non-test database")
-            if connection.scalar(text("SELECT version_num FROM alembic_version")) != "e256c74560c6":
+            migration_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+            expected_head = ScriptDirectory.from_config(migration_config).get_current_head()
+            if connection.scalar(text("SELECT version_num FROM alembic_version")) != expected_head:
                 raise RuntimeError("Apply the real migration before running HTTP integration tests")
 
         from app.db.session import get_db

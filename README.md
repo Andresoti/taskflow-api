@@ -59,6 +59,7 @@ Registration and login are public. Every other route below requires `Authorizati
 | GET, PATCH, DELETE | `/projects/{project_id}` | Read, update or delete a project |
 | POST, GET | `/projects/{project_id}/tasks` | Create or list tasks in a project |
 | GET, PATCH, DELETE | `/projects/{project_id}/tasks/{task_id}` | Read, update or delete a task |
+| POST | `/projects/{project_id}/imports/github` | Import a page of public GitHub issues |
 
 A few requests against a fresh local database:
 
@@ -87,6 +88,8 @@ Lists use `limit` and `offset`, ordered by ascending ID. The default limit is 20
 
 A resource belonging to another user returns 404. A task must also belong to the project in the URL, even if you own both projects. See [CRUD contracts](docs/crud.md) and [authentication details](docs/authentication.md) for validation, responses and token behavior.
 
+You can also import open issues from a public GitHub repository into a project you own. Send `{"owner":"encode","repository":"httpx","page":1,"per_page":20}` to its `/imports/github` route. The import excludes pull requests and skips issues already imported into that project without overwriting local edits. It only reads GitHub and needs no GitHub token. See [the import contract](docs/github-import.md) for pagination, response counts, limits and errors.
+
 ## Tests
 
 The full integration runner uses disposable PostgreSQL, not SQLite or your development database. It requires Linux with Docker access, Python 3.14 and the project's dependencies:
@@ -108,6 +111,14 @@ To verify the actual container stack, including persistence after container recr
 
 This builds the image and creates a separate Compose project with generated test credentials, free loopback ports and its own volume. Both runners clean up their test resources. The Compose runner retains the built image. Neither runner uses the development `.env` credentials or resets development data.
 
+GitHub boundary tests use a controlled HTTP transport by default. For an additional live import through Uvicorn, with results stored only in disposable PostgreSQL:
+
+```bash
+.venv/bin/python -B scripts/test_with_postgres.py --live-github
+```
+
+The live probe reads `encode/httpx`; it depends on network access, GitHub's anonymous quota and that repository's current open issues. It never writes to GitHub.
+
 ## Working on the API
 
 You can also run Python on the host while PostgreSQL runs in Docker. After installing the dependencies above, start only the database and set `DATABASE_URL` in your local environment or `.env` to match its published port and credentials. URL-encode reserved characters in the host-side URL.
@@ -125,6 +136,7 @@ Containers do not use the host's `DATABASE_URL`: the entrypoint constructs their
 
 - `app/routers/` handles HTTP requests; `app/schemas/` defines accepted input and public output.
 - `app/core/` holds configuration, password/token helpers and authentication/ownership dependencies.
+- `app/integrations/` handles anonymous GitHub reads and validates remote responses before persistence.
 - `app/models/` and `app/db/` contain SQLAlchemy models and request-scoped sessions. `alembic/` tracks schema changes.
 - `tests/` covers authentication, ownership, validation, partial updates, pagination, cascades and container configuration. `scripts/` contains the isolated integration runners.
 

@@ -96,6 +96,8 @@ The first runs the complete unit/HTTP integration suite against disposable Postg
 
 The second builds the image and exercises the actual Compose topology using a unique project, explicit ownership labels, generated synthetic credentials, free loopback ports and its own named volume. It never loads the development `.env`. Its bridge network is separate from other Compose projects but is not a network-disabled sandbox.
 
+The image also includes the [public GitHub import](github-import.md) and its additive migration. Deterministic GitHub boundary tests run in the first suite; add `--live-github` to that first runner to exercise a real anonymous import. The standard Compose smoke does not require GitHub availability.
+
 It checks:
 
 - Non-root API execution with a read-only root filesystem.

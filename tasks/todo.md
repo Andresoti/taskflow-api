@@ -35,3 +35,12 @@
 - [x] Check documentation links, inspect the exact commit payload for secrets/unrelated work and complete scoped read-only review (minor login error-contract wording corrected; staged runtime/config/tests and README match the verified clean copy).
 
 Delivery is a local commit only, authorized by the user. Confirm its hash, committed contents and final working-tree state in the delivery report after Git succeeds. GitHub publication and the live demonstration are deferred.
+
+# Public GitHub import
+
+- [x] Implement bounded anonymous GitHub client with public-only checks and adversarial HTTP tests.
+- [x] Add/test the nullable source ID and unique per-project constraint through a new migration.
+- [x] Implement/test owner-protected paginated import, atomic writes and duplicate protection.
+- [x] Verify full regressions, migration data preservation/concurrency, actual HTTP and live GitHub read in disposable PostgreSQL; rerun Compose (102 tests passed after review corrections; live import created 5 tasks and skipped 5 on reimport; Compose startup/persistence/failure gates passed).
+- [x] Obtain scoped read-only review and update English documentation (migration-test isolation finding reproduced/fixed; focused re-review confirmed resolution with no remaining blocker).
+- [x] Save the Spanish Obsidian guide after explicit approval of the draft (06-importacion-issues-github.md approved and saved on 2026-11-11; index, log and project status updated). No commit/push is authorized by this slice.

@@ -83,3 +83,35 @@ The CRUD slice above is complete. The user authorized local API containerization
 ## Risks and limits
 
 Docker base/dependency downloads require network access but no paid services. Direct dependencies are pinned; the base tag and transitive dependencies are not a complete reproducible lock. Migration failure must block API startup; never downgrade a real database automatically. Local HTTP is loopback-only, not a production TLS deployment. Docker environment variables are visible to users with Docker access, so this is not a production secret-management design.
+
+# Public GitHub issue import — 2026-11-11
+
+The user approved importing issues from public GitHub repositories in read-only mode. This extends the completed base; historical exclusions above applied to earlier slices. Private repositories, tokens, remote writes, LLMs and frontend remain outside this slice. No commit/push is authorized by this implementation request.
+
+## Contract and safeguards
+
+- POST /projects/{project_id}/imports/github requires the existing authenticated owner. Input: owner, repository, page (default 1, maximum 10000), per_page (default 20, maximum 100). Unknown fields rejected. Only open issues are imported, ordered by creation ascending. Pull requests are excluded.
+- Each call imports one bounded GitHub result page. Return HTTP 200 with created/skipped/pull_requests_skipped counts, next_page (or null), and created_tasks using the existing public TaskRead shape. The next page is reconstructed as the next integer, never fetched using an upstream URL.
+- Only HTTPS api.github.com is contacted. Accept restricted owner/repository identifiers, never arbitrary URLs. Explicit public repository metadata check, no credentials/auth headers, no redirects, no environment proxies/netrc, bounded response bytes and operation timeouts. Validate every upstream field used before writing anything.
+- Imported title is trimmed and truncated to 200 characters. Description includes a server-generated GitHub issue link plus body truncated to the existing 5000-character limit. NUL, invalid UTF-8, invalid shapes, duplicate IDs and invalid numeric fields are rejected before persistence. Do not store author/profile/email metadata or log upstream bodies.
+- Add one nullable BIGINT github_issue_id column to tasks and a unique (project_id, github_issue_id) constraint through a new Alembic migration. Existing task responses/inputs do not change. PostgreSQL ON CONFLICT DO NOTHING prevents duplicate imports including concurrent requests; existing tasks and local edits are preserved. Deleted imported tasks may be imported again. This is import-only, not bidirectional sync.
+- Fetch/validate the complete page before mutations. Insert tasks in one transaction. Upstream 404/private -> 404; rate limit/unavailable permission -> 503; timeouts -> 504; other transport/status/schema/size failures -> 502, with generic local error messages and no upstream response echo.
+- Reuse installed HTTPX 0.28.1 and declare it directly in requirements.txt; do not add an SDK or change existing dependency versions. Public unauthenticated GitHub limits are shared by origin IP; no retries or token fallback.
+
+## Ordered slices and verification
+
+1. Tests-first HTTP client slice: public metadata, strict upstream validation, pull-request filtering, paging, limits, safe URLs, rate/timeout/error handling and no credential/redirect leakage using HTTPX MockTransport.
+2. Tests-first schema/migration slice: nullable source ID, per-project uniqueness, existing data preserved across upgrade and downgrade/upgrade on disposable PostgreSQL. Keep the initial migration untouched. Make the shared test fixture validate the current Alembic head rather than a historical hardcoded revision.
+3. Tests-first protected import route: owner only, no external request for foreign/missing projects, mapping/truncation, reimport idempotence, preservation of local edits, pagination/PR counts, invalid request rejection and atomic failures. Verify actual concurrent inserts against PostgreSQL uniqueness.
+4. Full regression runner, actual HTTP smoke against controlled external responses, real anonymous GitHub GET and import in disposable PostgreSQL, and Compose migration/build checks. Report any live-network/rate-limit blocker honestly; fixtures are not evidence of a live GitHub result.
+5. Read-only independent review, English API/runbook/README updates and Spanish Obsidian draft for approval before saving. Preserve development .env, container and data; no development migrations, commits, pushes or remote GitHub writes.
+
+## Primary references
+
+- https://docs.github.com/rest/issues/issues — public list endpoint, pagination and pull_request marker.
+- https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api — unauthenticated per-IP limits.
+- https://www.python-httpx.org/api/ — client transport, timeout, redirect and environment settings.
+
+## Migration-test review correction
+
+Independent review identified that guarding the test engine was insufficient while Alembic used the ambient application URL. Safely reproduced before changing code by blocking engine creation, then fixed using an explicit caller-supplied connection via Config.attributes. Every test migration rechecks the exact connection's database/dialect and refuses application databases. Regression coverage changes the ambient URL and forbids fallback engine creation. Normal CLI migration behavior remains available. No migration was executed against development data.

@@ -99,7 +99,38 @@ def smoke_crud(client: httpx.Client, headers: dict[str, str], database_url: str)
     print("Real HTTP CRUD smoke: projects+tasks=PASS; cross-user and wrong-parent=404; cascade=PASS", flush=True)
 
 
-def smoke_http(environment: dict[str, str], workspace: Path) -> None:
+def smoke_github_import(client: httpx.Client, headers: dict[str, str], database_url: str) -> None:
+    """Opt-in live anonymous GitHub reads; imported text stays in disposable PostgreSQL."""
+    project = client.post("/projects", json={"name": "Live GitHub import test"}, headers=headers)
+    if project.status_code != 201:
+        raise AssertionError("Could not create live-import test project")
+    project_id = project.json()["id"]
+    path = f"/projects/{project_id}/imports/github"
+    payload = {"owner": "encode", "repository": "httpx", "per_page": 5}
+    imported = client.post(path, json=payload, headers=headers, timeout=25)
+    if imported.status_code != 200:
+        raise AssertionError(f"Live GitHub import returned HTTP {imported.status_code}; check anonymous rate limits/network")
+    result = imported.json()
+    if result["created"] < 1 or result["created"] != len(result["created_tasks"]):
+        raise AssertionError("Live public repository page contained no importable issues")
+    again = client.post(path, json=payload, headers=headers, timeout=25)
+    if again.status_code != 200 or again.json()["created"] != 0 or again.json()["skipped"] != result["created"]:
+        raise AssertionError("Live GitHub reimport did not preserve existing tasks")
+    engine = create_engine(database_url)
+    try:
+        with engine.connect() as connection:
+            count = connection.scalar(text("SELECT count(*) FROM tasks WHERE project_id = :id AND github_issue_id IS NOT NULL"), {"id": project_id})
+            if count != result["created"]:
+                raise AssertionError("Live source identifiers were not persisted")
+    finally:
+        engine.dispose()
+    deleted = client.delete(f"/projects/{project_id}", headers=headers)
+    if deleted.status_code != 204:
+        raise AssertionError("Could not remove live-import test project")
+    print(f"Real anonymous GitHub import smoke: created={result['created']}, duplicate_skips={again.json()['skipped']}, persisted_source_ids=PASS", flush=True)
+
+
+def smoke_http(environment: dict[str, str], workspace: Path, *, live_github: bool = False) -> None:
     """Exercise Uvicorn over a loopback socket without printing credentials."""
     with socket.socket() as listener, (workspace / "uvicorn.log").open("w") as output:
         listener.bind(("127.0.0.1", 0))
@@ -147,6 +178,11 @@ def smoke_http(environment: dict[str, str], workspace: Path) -> None:
                     {"Authorization": "Bearer " + login.json()["access_token"]},
                     environment["DATABASE_URL"],
                 )
+                if live_github:
+                    smoke_github_import(
+                        client, {"Authorization": "Bearer " + login.json()["access_token"]},
+                        environment["DATABASE_URL"],
+                    )
         finally:
             process.terminate()
             try:
@@ -177,7 +213,7 @@ def cleanup_test_container(container_id: str | None, name: str, owner: str) -> N
         raise RuntimeError("Test container still exists after cleanup")
 
 
-def main() -> None:
+def main(*, live_github: bool = False) -> None:
     owner = uuid.uuid4().hex
     name = "taskflow-api-test-" + owner[:12]
     container_id = None
@@ -238,7 +274,7 @@ def main() -> None:
                 [sys.executable, "-B", "-W", "error", "-m", "unittest", "discover", "-s", "tests", "-v"],
                 cwd=ROOT, env=environment, check=True, timeout=120,
             )
-            smoke_http(environment, workspace)
+            smoke_http(environment, workspace, live_github=live_github)
             print(run_command([sys.executable, "-B", "-m", "alembic", "check"], environment=migration_environment), flush=True)
         finally:
             cleanup_test_container(container_id, name, owner)
@@ -247,4 +283,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live-github", action="store_true", help="Also import a real public GitHub issue page; requires network and anonymous quota")
+    main(live_github=parser.parse_args().live_github)
