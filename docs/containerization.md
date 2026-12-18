@@ -12,7 +12,7 @@ The migration container normally appears as `Exited (0)`; it is not a failed ser
 
 The image runs as UID/GID `10001:10001`. API/migration containers use a read-only root filesystem, writable temporary `/tmp`, no Linux capabilities and `no-new-privileges`. The database uses its official image's existing user/storage behavior, not the application restrictions.
 
-The API healthcheck requests `/openapi.json`. It checks HTTP availability after application startup, not continued database connectivity or every business operation. Database readiness and migration completion are separate startup gates; they are not automatic recovery policies. No restart loop or hot reload is enabled.
+The API healthcheck requests `/health`, which runs `SELECT 1` against PostgreSQL. It checks HTTP availability and database connectivity, not every business operation. Database readiness and migration completion are separate startup gates; they are not automatic recovery policies. No restart loop or hot reload is enabled.
 
 ## First local startup
 
@@ -95,6 +95,8 @@ Run both commands from the repository root:
 The first runs the complete unit/HTTP integration suite against disposable PostgreSQL over a Unix socket, followed by a real host Uvicorn smoke and migration drift check.
 
 The second builds the image and exercises the actual Compose topology using a unique project, explicit ownership labels, generated synthetic credentials, free loopback ports and its own named volume. It never loads the development `.env`. Its bridge network is separate from other Compose projects but is not a network-disabled sandbox.
+
+The image also includes the [public GitHub import](github-import.md) and its additive migration. Deterministic GitHub boundary tests run in the first suite; add `--live-github` to that first runner to exercise a real anonymous import. The standard Compose smoke does not require GitHub availability.
 
 It checks:
 

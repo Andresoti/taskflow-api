@@ -22,7 +22,7 @@ class ProjectApiTests(PostgreSQLApiTestCase):
         response = await self.client.post("/projects", json=payload, headers=self.headers)
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(set(response.json()), {"id", "name", "description", "owner_id", "created_at"})
+        self.assertEqual(set(response.json()), {"id", "name", "description", "owner_id", "created_at", "updated_at"})
         self.assertEqual(response.json()["name"], "Portfolio API")
         self.assertEqual(response.json()["owner_id"], self.owner_id)
         saved = self.db.get(Project, response.json()["id"])

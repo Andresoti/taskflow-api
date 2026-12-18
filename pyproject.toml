@@ -1,0 +1,28 @@
+[project]
+name = "taskflow-api"
+version = "0.1.0"
+description = "REST API for private projects and tasks with JWT authentication."
+requires-python = ">=3.14"
+license = "MIT"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+# Errors, pyflakes, bugbear, pyupgrade and simplifications.
+select = ["E", "F", "W", "B", "UP", "SIM"]
+# Long test assertions and SQL strings read better unwrapped.
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection idiom is not a mutable default argument.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path"]
+
+[tool.ruff.lint.per-file-ignores]
+# Handlers defined in loops are used within the same iteration; nested context
+# managers keep assertRaises scoped to the call under test.
+"tests/**" = ["B023", "SIM117"]
+# SQLAlchemy resolves relationship targets from string annotations at runtime.
+"app/models/**" = ["UP037"]

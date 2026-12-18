@@ -33,7 +33,7 @@ class TaskApiTests(PostgreSQLApiTestCase):
         response = await self.client.post(self.path, json=payload, headers=self.headers)
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(set(response.json()), {"id", "title", "description", "status", "project_id", "created_at"})
+        self.assertEqual(set(response.json()), {"id", "title", "description", "status", "project_id", "github_issue_id", "created_at", "updated_at"})
         self.assertEqual(response.json()["title"], "Implement task API")
         self.assertEqual(response.json()["project_id"], self.project["id"])
         self.assertEqual(response.json()["status"], "pending")

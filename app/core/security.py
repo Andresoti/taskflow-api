@@ -1,6 +1,6 @@
 """Password hashing and access-token helpers independent of database settings."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 import jwt
@@ -31,6 +31,7 @@ def create_access_token(
     subject: str,
     *,
     secret_key: str,
+    token_version: int = 0,
     expires_delta: timedelta = timedelta(minutes=15),
 ) -> str:
     """Sign an expiring token; the caller supplies its secret from configuration."""
@@ -39,9 +40,9 @@ def create_access_token(
         raise ValueError("Token subject must not be blank")
     if expires_delta <= timedelta(0):
         raise ValueError("Token lifetime must be positive")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return jwt.encode(
-        {"sub": subject, "iat": now, "exp": now + expires_delta},
+        {"sub": subject, "ver": token_version, "iat": now, "exp": now + expires_delta},
         secret_key,
         algorithm=_JWT_ALGORITHM,
     )
@@ -55,5 +56,5 @@ def decode_access_token(token: str, *, secret_key: str) -> dict[str, Any]:
         token,
         secret_key,
         algorithms=[_JWT_ALGORITHM],
-        options={"require": ["sub", "iat", "exp"]},
+        options={"require": ["sub", "ver", "iat", "exp"]},
     )

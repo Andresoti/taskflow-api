@@ -50,6 +50,9 @@ services:
       <<: *database-environment
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-15}
+      LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-10}
+      GITHUB_IMPORTS_PER_USER_PER_HOUR: ${GITHUB_IMPORTS_PER_USER_PER_HOUR:-10}
+      GITHUB_IMPORTS_PER_HOUR: ${GITHUB_IMPORTS_PER_HOUR:-25}
     depends_on:
       db:
         condition: service_healthy

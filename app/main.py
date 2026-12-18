@@ -8,12 +8,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.auth_config import AuthSettings
-from app.routers import auth, projects, tasks, users
+from app.core.rate_limit import RateLimiters, RateLimitSettings
+from app.routers import auth, github_imports, health, projects, tasks, users
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.auth_settings = AuthSettings()
+    application.state.rate_limiters = RateLimiters.from_settings(RateLimitSettings())
     yield
 
 
@@ -34,3 +36,5 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
+app.include_router(github_imports.router)
+app.include_router(health.router)

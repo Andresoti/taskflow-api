@@ -1,7 +1,7 @@
 """Tests for password and access-token helpers without database access."""
 
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import secrets
 import unittest
@@ -36,7 +36,7 @@ class AccessTokenTests(unittest.TestCase):
         self.secret_key = secrets.token_urlsafe(32)
 
     def test_access_token_has_subject_and_fifteen_minute_lifetime(self) -> None:
-        issued_after = int(datetime.now(timezone.utc).timestamp())
+        issued_after = int(datetime.now(UTC).timestamp())
         token = security.create_access_token("42", secret_key=self.secret_key)
         claims = jwt.decode(token, self.secret_key, algorithms=["HS256"])
 
@@ -52,9 +52,9 @@ class AccessTokenTests(unittest.TestCase):
         self.assertEqual(claims["sub"], "42")
 
     def test_decode_rejects_expired_token(self) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         token = jwt.encode(
-            {"sub": "42", "iat": now - timedelta(minutes=2), "exp": now - timedelta(minutes=1)},
+            {"sub": "42", "ver": 0, "iat": now - timedelta(minutes=2), "exp": now - timedelta(minutes=1)},
             self.secret_key,
             algorithm="HS256",
         )
@@ -121,11 +121,11 @@ class AccessTokenTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     security.decode_access_token(valid_token, secret_key=secret_key)
 
-    def test_decode_requires_subject_issued_at_and_expiration(self) -> None:
-        now = datetime.now(timezone.utc)
-        for missing_claim in ("sub", "iat", "exp"):
+    def test_decode_requires_subject_version_issued_at_and_expiration(self) -> None:
+        now = datetime.now(UTC)
+        for missing_claim in ("sub", "ver", "iat", "exp"):
             with self.subTest(missing_claim=missing_claim):
-                claims = {"sub": "42", "iat": now, "exp": now + timedelta(minutes=1)}
+                claims = {"sub": "42", "ver": 0, "iat": now, "exp": now + timedelta(minutes=1)}
                 del claims[missing_claim]
                 token = jwt.encode(claims, self.secret_key, algorithm="HS256")
 

@@ -1,5 +1,7 @@
 # TaskFlow API
 
+[![CI](https://github.com/Andresoti/taskflow-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Andresoti/taskflow-api/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 TaskFlow is a REST API for managing projects and their tasks. Users register, sign in and work with their own data. Projects are private: knowing another project's ID does not grant access to it.
 
 Built with Python 3.14, FastAPI, SQLAlchemy, PostgreSQL 17 and Alembic. Passwords are hashed with Argon2id; protected routes use short-lived JWT access tokens.
@@ -48,17 +50,20 @@ For existing containers, migration failures and rebuilds, see [the container run
 
 ## API
 
-Registration and login are public. Every other route below requires `Authorization: Bearer <access_token>`.
+Registration, login and `/health` are public. Every other route below requires `Authorization: Bearer <access_token>`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/auth/register` | Create an account |
-| POST | `/auth/login` | Obtain an access token |
+| POST | `/auth/login` | Obtain an access token (rate limited) |
+| POST | `/auth/logout` | Revoke every token issued to you so far |
 | GET | `/users/me` | Read the current user |
 | POST, GET | `/projects` | Create or list your projects |
 | GET, PATCH, DELETE | `/projects/{project_id}` | Read, update or delete a project |
 | POST, GET | `/projects/{project_id}/tasks` | Create or list tasks in a project |
 | GET, PATCH, DELETE | `/projects/{project_id}/tasks/{task_id}` | Read, update or delete a task |
+| POST | `/projects/{project_id}/imports/github` | Import a page of public GitHub issues (rate limited) |
+| GET | `/health` | Check that the API can reach PostgreSQL |
 
 A few requests against a fresh local database:
 
@@ -87,13 +92,15 @@ Lists use `limit` and `offset`, ordered by ascending ID. The default limit is 20
 
 A resource belonging to another user returns 404. A task must also belong to the project in the URL, even if you own both projects. See [CRUD contracts](docs/crud.md) and [authentication details](docs/authentication.md) for validation, responses and token behavior.
 
+You can also import open issues from a public GitHub repository into a project you own. Send `{"owner":"encode","repository":"httpx","page":1,"per_page":20}` to its `/imports/github` route. The import excludes pull requests and skips issues already imported into that project without overwriting local edits. It only reads GitHub and needs no GitHub token. See [the import contract](docs/github-import.md) for pagination, response counts, limits and errors.
+
 ## Tests
 
 The full integration runner uses disposable PostgreSQL, not SQLite or your development database. It requires Linux with Docker access, Python 3.14 and the project's dependencies:
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt -c constraints.txt
 docker pull postgres:17
 .venv/bin/python -B scripts/test_with_postgres.py
 ```
@@ -107,6 +114,14 @@ To verify the actual container stack, including persistence after container recr
 ```
 
 This builds the image and creates a separate Compose project with generated test credentials, free loopback ports and its own volume. Both runners clean up their test resources. The Compose runner retains the built image. Neither runner uses the development `.env` credentials or resets development data.
+
+GitHub boundary tests use a controlled HTTP transport by default. For an additional live import through Uvicorn, with results stored only in disposable PostgreSQL:
+
+```bash
+.venv/bin/python -B scripts/test_with_postgres.py --live-github
+```
+
+The live probe reads `encode/httpx`; it depends on network access, GitHub's anonymous quota and that repository's current open issues. It never writes to GitHub.
 
 ## Working on the API
 
@@ -125,15 +140,27 @@ Containers do not use the host's `DATABASE_URL`: the entrypoint constructs their
 
 - `app/routers/` handles HTTP requests; `app/schemas/` defines accepted input and public output.
 - `app/core/` holds configuration, password/token helpers and authentication/ownership dependencies.
+- `app/integrations/` handles anonymous GitHub reads and validates remote responses before persistence.
 - `app/models/` and `app/db/` contain SQLAlchemy models and request-scoped sessions. `alembic/` tracks schema changes.
 - `tests/` covers authentication, ownership, validation, partial updates, pagination, cascades and container configuration. `scripts/` contains the isolated integration runners.
 
 Ownership checks live in shared dependencies so detail, update and delete routes apply the same rules. Task routes are nested under projects to check both ownership and the parent relationship. The database's unique constraint handles duplicate registration, including concurrent inserts.
 
+### Design decisions
+
+- **Foreign resources return 404, not 403.** A 403 would confirm that another user's project exists.
+- **Login verifies a decoy hash for unknown emails.** Both failure paths do the same expensive work, which reduces an account-existence timing signal.
+- **The JWT algorithm is pinned in code** and `sub`, `ver`, `iat` and `exp` are required, so tokens cannot pick `none` or omit expiry.
+- **Logout increments a per-user `token_version`.** It revokes every outstanding token without storing a token denylist; the trade-off is that logout signs out all devices.
+- **Rate limits are in-memory fixed windows**: login per client address, and GitHub imports per user plus a global cap that stays under GitHub's anonymous quota of 60 requests per hour. Invalid import requests do not consume quota. Limits reset on restart and are not shared between processes.
+- **GitHub is read with no database transaction open.** The ownership check commits before the network call so slow upstream responses cannot exhaust the connection pool; a project deleted meanwhile yields 404.
+- **Duplicate imports are resolved by a unique constraint** with `ON CONFLICT DO NOTHING`, which also covers concurrent requests.
+- **Validation errors never echo submitted values**, so passwords cannot leak through 422 responses.
+
 The application image runs as a non-root user. Compose makes its root filesystem read-only and gives it temporary scratch space. Migrations run as a separate service rather than inside each web worker. These choices keep the local setup small without mixing schema changes into request handling.
 
 ## Scope
 
-This is a backend portfolio project, not a hosted service. It has no frontend, project sharing, refresh tokens, password reset or email verification. Writes do not use optimistic locking or creation idempotency keys.
+This is a backend portfolio project, not a hosted service. It has no frontend, project sharing, refresh tokens, per-device logout, password reset or email verification. Writes do not use optimistic locking or creation idempotency keys.
 
-Before exposing it publicly, add HTTPS, login rate limiting, secret provisioning, backups and a dependency vulnerability review. The base image tag and transitive Python dependencies are not fully locked. The API healthcheck checks HTTP availability, not continued database connectivity.
+Before exposing it publicly, add HTTPS, a shared rate-limit store (e.g. Redis) and trusted proxy headers, secret provisioning, backups and a dependency vulnerability review. Python dependencies, including transitive ones, are pinned in `constraints.txt`; the base image tag is not pinned by digest.
